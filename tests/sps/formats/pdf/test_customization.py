@@ -366,6 +366,22 @@ class TestCaptionsAndLinks(unittest.TestCase):
 
 
 class TestPipeline(unittest.TestCase):
+    def _root(self):
+        return xml(f'<article {NS} xml:lang="pt" article-type="research-article"><front><article-meta/></front>'
+                   f'<body><sec><title>Intro</title><p>Texto.</p></sec></body></article>')
+
+    def test_invalid_logo_in_customization_does_not_stop(self):
+        """Logo inválido na customização: aviso e PDF sem logo (revisão do #1686, ponto 2)."""
+        with self.assertLogs('packtools.sps.formats.pdf.pipeline', 'WARNING') as logs:
+            document = docx(self._root(), customization={'logo': {'path': 'x.png', 'max_width_mm': 'a'}})
+        self.assertIn('PDF sem logo', logs.output[0])
+        self.assertIsNotNone(document)
+
+    def test_invalid_journal_logo_still_raises(self):
+        """journal_logo (opção direta) inválido continua sendo erro, como antes."""
+        with self.assertRaises(ValueError):
+            docx(self._root(), journal_logo={'path': 'x.png', 'max_width_mm': 'a'})
+
     def test_customization_reaches_document(self):
         root = xml(f'<article {NS} xml:lang="pt" article-type="research-article"><front><article-meta/></front>'
                    f'<body><sec><title>Intro</title><p>Texto.</p></sec></body></article>')
