@@ -295,9 +295,13 @@ def _border(tag, color, size):
 
 
 def _header_rows(grid):
-    """Índices das linhas de cabeçalho (até a última linha com célula de cabeçalho)."""
-    header = [c["row"] + c["rowspan"] - 1 for c in grid["cells"] if c["header"]]
-    return range(max(header) + 1) if header else range(0)
+    """
+    Índices das linhas de cabeçalho: as linhas iniciais formadas só por
+    células de cabeçalho, como as marcadas para repetir (accessibility).
+    Um <th> no corpo (cabeçalho de linha, linha de grupo) não estende o
+    cabeçalho; uma tabela só de cabeçalhos fica sem cabeçalho.
+    """
+    return range(accessibility.header_row_count(grid))
 
 
 def _fill_header(table, grid, color):
@@ -320,7 +324,7 @@ def _fill_header(table, grid, color):
 
 def _set_header_rule(table, grid, color="000000", size=INNER_RULE):
     """
-    Régua sob o cabeçalho (última linha com célula de cabeçalho), quando há
+    Régua sob o cabeçalho (a última das linhas de cabeçalho), quando há
     linhas depois dele. Nos PDFs publicados, 86% das tabelas só com réguas
     horizontais têm, além das de cima e de baixo, a que separa o cabeçalho.
     """

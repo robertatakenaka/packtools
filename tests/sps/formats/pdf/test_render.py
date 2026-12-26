@@ -588,7 +588,6 @@ class TestBlockGapRule(unittest.TestCase):
             framed = {'type': kind}
             self.assertEqual(block_gap(_p(), framed), FRAMED_BEFORE)
             self.assertEqual(block_gap(framed, _p()), FRAMED_AFTER[kind])
-            self.assertEqual(block_gap(_h(2), framed), FRAMED_BEFORE)
             self.assertEqual(block_gap(framed, _p('reference')), FRAMED_AFTER[kind])
 
     def test_heading_before(self):
@@ -603,6 +602,12 @@ class TestBlockGapRule(unittest.TestCase):
         self.assertEqual(block_gap(_h(2), _p()), BODY_GAP)
         self.assertEqual(block_gap(_h(2), _h(3)), BODY_GAP)
         self.assertEqual(block_gap(_p('abstract_title'), _p('abstract')), COMPACT_GAP)
+
+    def test_title_stays_close_to_table_and_figure(self):
+        """O título fica perto da tabela ou figura que introduz, como do texto (revisão do #1686)."""
+        for kind in ('table', 'figure'):
+            self.assertEqual(block_gap(_h(2), {'type': kind}), BODY_GAP)
+            self.assertEqual(block_gap(_h(3), {'type': kind}), BODY_GAP)
 
     def test_compact_roles(self):
         for role in ('reference', 'author', 'affiliation', 'abstract', 'article_title'):
@@ -642,6 +647,28 @@ class TestBlockGapInDocument(unittest.TestCase):
         render_blocks(state, [_h(2, 'INTRODUÇÃO'), _h(3, 'Sub'), _p('abstract_title', 'RESUMO'), _p(text='x')])
         keep = {p.text: p.paragraph_format.keep_with_next for p in state.doc.paragraphs}
         self.assertEqual(keep, {'INTRODUÇÃO': True, 'Sub': True, 'RESUMO': True, 'x': None})
+
+    def test_title_before_table_or_figure_does_not_keep_with_next(self):
+        """
+        Com tabela ou figura logo depois, o título fica sem "manter com o
+        próximo": com tabela flutuante, o LibreOffice travava na conversão
+        (revisão do #1686; mesma família do #1402).
+        """
+        state = _state()
+        blocks = place(_sec(f'<sec><title>Resultados</title>{TestBlockGap._TABLE.format(foot="")}</sec>'
+                            '<sec><title>Figura</title><fig id="f1"><label>Figure 1</label>'
+                            '<graphic xlink:href="x.png"/></fig></sec>'), state.page, state.assets)
+        render_blocks(state, blocks)
+        keep = {p.text: p.paragraph_format.keep_with_next for p in state.doc.paragraphs}
+        self.assertIsNone(keep['Resultados'])
+        self.assertIsNone(keep['Figura'])
+
+    def test_title_keeps_with_text_across_calls(self):
+        """O título escrito numa chamada se prende ao texto da chamada seguinte."""
+        state = _state()
+        render_blocks(state, [_h(2, 'INTRODUÇÃO')])
+        render_blocks(state, [_p(text='Texto.')])
+        self.assertTrue(state.doc.paragraphs[0].paragraph_format.keep_with_next)
 
     def test_previous_block_carries_across_calls(self):
         """O 1º bloco do corpo fica separado do último da capa (render_blocks chamado duas vezes)."""
@@ -761,6 +788,21 @@ class TestTableHeaderRule(unittest.TestCase):
     def test_no_rule_without_header(self):
         table = self._render(_table_xml(None, ['1', '2']))
         self.assertIsNone(self._bottom(table.rows[0].cells[0]))
+
+    def test_th_in_body_does_not_extend_header(self):
+        """
+        <th> no corpo (cabeçalho de linha) não estende o cabeçalho: a régua
+        fica sob a 1ª linha, não no meio da tabela (revisão do #1686).
+        """
+        table = self._render(
+            '<table-wrap id="t1"><label>Table 1</label><caption><title>T</title></caption><table>'
+            '<thead><tr><th>A</th><th>B</th></tr></thead><tbody>'
+            '<tr><td>1</td><td>2</td></tr><tr><th>Grupo</th><td>3</td></tr><tr><td>4</td><td>5</td></tr>'
+            '</tbody></table></table-wrap>'
+        )
+        self.assertIsNotNone(self._bottom(table.rows[0].cells[0]))
+        for row in table.rows[1:]:
+            self.assertIsNone(self._bottom(row.cells[0]))
 
     def test_tcborders_in_schema_order(self):
         """tcBorders antes de tcMar e vAlign (ordem de CT_TcPr), para o Word abrir o arquivo."""

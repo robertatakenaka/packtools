@@ -3,6 +3,7 @@ import logging
 import os
 
 from packtools.sps.formats.pdf import convert
+from packtools.sps.formats.pdf.config import customization
 from packtools.sps.formats.pdf.layout import logo as logo_layout
 from packtools.sps.formats.pdf.pipeline import pipeline_docx_by_language
 from packtools.sps.utils import xml_utils
@@ -102,8 +103,11 @@ def main():
         'assets_dir': xml_dir,
     }
     if arguments.customization:
-        if not os.path.isfile(arguments.customization):
-            parser.error(f"customization file not found: {arguments.customization}")
+        # na CLI um arquivo ilegível é erro; pelo pipeline (lote) só aviso
+        try:
+            customization.read_json(arguments.customization)
+        except ValueError as exc:
+            parser.error(f"--customization: {exc}")
         data['customization'] = arguments.customization
     if arguments.logo:
         data['journal_logo'] = {

@@ -7,7 +7,10 @@ Sem customização o PDF sai no padrão (os valores ``default`` abaixo e o
 - número fora da faixa: vai para o limite mais próximo (aviso no log);
 - tipo errado, opção que não existe, cor inválida ou com pouco contraste:
   fica o padrão (aviso no log);
-- chave desconhecida: ignorada (aviso no log).
+- chave desconhecida: ignorada (aviso no log);
+- JSON ilegível (arquivo ausente, sintaxe inválida, vazio) ou que não é
+  um objeto: customização inteira ignorada, PDF no padrão (aviso no log).
+  A CLI, ao contrário, recusa o arquivo (ver ``read_json``).
 
 Assim a geração em lote não para por um ajuste visual; o log diz o que
 foi corrigido.
@@ -37,6 +40,7 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 SCHEMA_PATH = Path(__file__).parent / "customization.schema.json"
+SCHEMA_VERSION = 1
 
 # Fontes oferecidas: as que acompanham o LibreOffice (que converte o DOCX em
 # PDF). Uma fonte ausente no servidor seria trocada por outra sem aviso.
@@ -55,6 +59,8 @@ TEXT_CONTRAST = 4.5
 GRAPHIC_CONTRAST = 3.0
 
 HEX = re.compile(r"^#?([0-9A-Fa-f]{6})$")
+# o mesmo padrão no esquema (o "#" é opcional nos dois)
+HEX_PATTERN = "^#?[0-9A-Fa-f]{6}$"
 
 
 class Number:
@@ -148,7 +154,7 @@ class Color:
     def schema(self):
         return {
             "type": "string",
-            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "pattern": HEX_PATTERN,
             "description": f"{self.description} Contraste mínimo {self.minimum}:1.",
         }
 
@@ -254,9 +260,11 @@ def load(value=None, base_dir=None):
     """
     raw = {}
     if isinstance(value, (str, Path)):
-        path = Path(value)
-        raw = json.loads(path.read_text())
-        base_dir = path.parent
+        try:
+            raw = read_json(value)
+        except ValueError as exc:
+            logger.warning("customização ignorada, PDF no padrão: %s", exc)
+        base_dir = Path(value).parent
     elif isinstance(value, dict):
         raw = value
     elif value is not None:
@@ -265,7 +273,14 @@ def load(value=None, base_dir=None):
     out = {group: {key: rule.default for key, rule in rules.items()} for group, rules in SPEC.items()}
     out[LOGO_KEY] = None
     for group, values in raw.items():
-        if group in ("schema_version", "$schema"):
+        if group == "schema_version":
+            if values != SCHEMA_VERSION:
+                logger.warning(
+                    "customização: schema_version %r não reconhecida (esperada %s); "
+                    "as chaves conhecidas são aplicadas", values, SCHEMA_VERSION,
+                )
+            continue
+        if group == "$schema":
             continue
         if group == LOGO_KEY:
             out[LOGO_KEY] = _logo(values, base_dir)
@@ -283,6 +298,22 @@ def load(value=None, base_dir=None):
                 continue
             out[group][key] = rule.clean(item, f"{group}.{key}")
     return out
+
+
+def read_json(path):
+    """
+    Objeto JSON do arquivo; ValueError (com o motivo) se o arquivo não
+    puder ser lido, não for JSON válido ou não contiver um objeto.
+    """
+    try:
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    except OSError as exc:
+        raise ValueError(f"não foi possível ler {path}: {exc.strerror or exc}") from exc
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{path} não é JSON válido: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path} deve conter um objeto JSON, não {type(raw).__name__}")
+    return raw
 
 
 def _logo(values, base_dir):
@@ -334,7 +365,7 @@ def json_schema():
         ),
         "type": "object",
         "additionalProperties": False,
-        "properties": {"$schema": {"type": "string"}, "schema_version": {"const": 1}, **groups},
+        "properties": {"$schema": {"type": "string"}, "schema_version": {"const": SCHEMA_VERSION}, **groups},
     }
 
 

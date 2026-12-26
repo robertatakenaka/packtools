@@ -105,6 +105,38 @@ class TestLoad(unittest.TestCase):
             custom = customization.load(42)
         self.assertEqual(custom['tables']['rules'], 'horizontal')
 
+    def test_unreadable_json_keeps_defaults(self):
+        """
+        Arquivo ausente, sintaxe inválida, vazio ou lista: aviso no log e PDF
+        no padrão, sem exceção (geração em lote; revisão do #1686).
+        """
+        with tempfile.TemporaryDirectory() as tmp:
+            cases = {'sintaxe.json': '{"colors": {', 'vazio.json': '', 'lista.json': '[1, 2]'}
+            for name, text in cases.items():
+                (Path(tmp) / name).write_text(text)
+            for name in [*cases, 'ausente.json']:
+                with self.subTest(name), self.assertLogs(LOGGER, 'WARNING') as logs:
+                    custom = customization.load(str(Path(tmp) / name))
+                self.assertEqual(custom['tables']['rules'], 'horizontal')
+                self.assertIn('PDF no padrão', logs.output[0])
+
+    def test_read_json_raises_with_reason(self):
+        """A CLI usa read_json para recusar o arquivo com o motivo."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'lista.json'
+            path.write_text('[]')
+            with self.assertRaisesRegex(ValueError, 'objeto JSON'):
+                customization.read_json(path)
+            with self.assertRaisesRegex(ValueError, 'não é JSON válido'):
+                path.write_text('{')
+                customization.read_json(path)
+
+    def test_unknown_schema_version_warns(self):
+        with self.assertLogs(LOGGER, 'WARNING') as logs:
+            custom = customization.load({'schema_version': 2, 'tables': {'rules': 'grid'}})
+        self.assertIn('schema_version', logs.output[0])
+        self.assertEqual(custom['tables']['rules'], 'grid')
+
     def test_from_json_file_with_relative_logo(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / 'revista.json'
@@ -115,6 +147,14 @@ class TestLoad(unittest.TestCase):
 
 
 class TestColors(unittest.TestCase):
+    def test_schema_pattern_matches_validation(self):
+        """O esquema aceita o que load aceita: '#' opcional."""
+        import re
+        pattern = customization.json_schema()['properties']['colors']['properties']['primary']['pattern']
+        for value in ('#003366', '003366'):
+            self.assertTrue(re.match(pattern, value))
+            self.assertEqual(customization.load({'colors': {'primary': value}})['colors']['primary'], '003366')
+
     def test_hex_with_or_without_hash(self):
         custom = customization.load({'colors': {'primary': '#003366', 'accent': '8B0000'}})
         self.assertEqual(custom['colors']['primary'], '003366')

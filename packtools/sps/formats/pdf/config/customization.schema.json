@@ -145,22 +145,22 @@
       "properties": {
         "primary": {
           "type": "string",
-          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "pattern": "^#?[0-9A-Fa-f]{6}$",
           "description": "Cor dos títulos (artigo, seções, resumo, categoria). Contraste mínimo 4.5:1."
         },
         "accent": {
           "type": "string",
-          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "pattern": "^#?[0-9A-Fa-f]{6}$",
           "description": "Cor dos links. Contraste mínimo 4.5:1."
         },
         "rules": {
           "type": "string",
-          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "pattern": "^#?[0-9A-Fa-f]{6}$",
           "description": "Cor das réguas das tabelas. Contraste mínimo 3.0:1."
         },
         "table_header_fill": {
           "type": "string",
-          "pattern": "^#[0-9A-Fa-f]{6}$",
+          "pattern": "^#?[0-9A-Fa-f]{6}$",
           "description": "Fundo das células do cabeçalho das tabelas (o texto continua preto). Contraste mínimo 4.5:1."
         }
       }
